@@ -23,7 +23,7 @@
         "test:manual": "node tests/manual/run-all.mjs"
     },
     "dependencies": {
-        "tar": "^7.4.3",
+        "tar": "^8.0.5",
         "yauzl": "^3.2.0"
     },
     "peerDependencies": {
@@ -34,5 +34,9 @@
         "better-sqlite3": "^11.10.0",
         "jest": "^30.0.0",
         "yazl": "^3.3.1"
+    },
+    "overrides": {
+        "glob": "^14.0.7",
+        "minimatch": "^11.0.10"
     }
 }
