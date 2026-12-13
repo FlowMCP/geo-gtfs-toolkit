@@ -2,7 +2,7 @@ const METHOD_CATALOG = [
     {
         name: 'searchStops',
         requiresCapabilities: [ 'basicLookup' ],
-        sqlTemplate: 'SELECT stop_id, stop_name, stop_lat, stop_lon FROM stops_fts WHERE stops_fts MATCH :query LIMIT :limit',
+        sqlTemplate: 'SELECT s.stop_id, s.stop_name, s.stop_lat, s.stop_lon FROM stops_fts JOIN stops s ON s.rowid = stops_fts.rowid WHERE stops_fts MATCH :query LIMIT :limit',
         params: {
             query: { type: 'string', required: true, description: 'FTS5 MATCH query string' },
             limit: { type: 'integer', required: false, default: 50, description: 'Max results' }

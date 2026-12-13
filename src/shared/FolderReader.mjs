@@ -6,8 +6,10 @@ const RELEVANT_EXTENSIONS = new Set( [ '.txt', '.geojson' ] )
 
 
 export class FolderReader {
-    static readFolder( { folderPath } ) {
+    // Files larger than streamAboveBytes are not read; largeFiles maps their name to their path.
+    static readFolder( { folderPath, streamAboveBytes = null } ) {
         const files = new Map()
+        const largeFiles = new Map()
         const stat = statSync( folderPath )
         if( !stat.isDirectory() ) {
             throw new Error( `Not a directory: ${folderPath}` )
@@ -20,11 +22,16 @@ export class FolderReader {
                 return
             }
             const ext = FolderReader.#getExtension( { filename: entry } )
-            if( RELEVANT_EXTENSIONS.has( ext ) ) {
-                files.set( entry, readFileSync( fullPath ) )
+            if( !RELEVANT_EXTENSIONS.has( ext ) ) {
+                return
             }
+            if( streamAboveBytes !== null && entryStat.size > streamAboveBytes ) {
+                largeFiles.set( entry, fullPath )
+                return
+            }
+            files.set( entry, readFileSync( fullPath ) )
         } )
-        return { files }
+        return { files, largeFiles }
     }
 
 

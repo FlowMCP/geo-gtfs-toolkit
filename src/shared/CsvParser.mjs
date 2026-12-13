@@ -1,4 +1,22 @@
+import { createReadStream } from 'node:fs'
+import { createInterface } from 'node:readline'
+
+
 export class CsvParser {
+    // Reads a CSV file line by line instead of holding it as one string. Same line and field
+    // rules as parse(): lines end at \n, \r\n or \r; the first line is the header; empty lines
+    // are skipped. Calls onRow( { row, rowIndex } ) for every data row and resolves with
+    // { headers, rowCount, status, messages }.
+    static streamRows( { filePath, filename, onRow } ) {
+        return CsvParser.#readLines( { filePath, filename, onRow, headerOnly: false } )
+    }
+
+
+    static readHeader( { filePath, filename } ) {
+        return CsvParser.#readLines( { filePath, filename, onRow: null, headerOnly: true } )
+    }
+
+
     static parse( { buffer, filename } ) {
         const messages = []
         const text = CsvParser.#decodeBuffer( { buffer, filename, messages } )
@@ -22,6 +40,59 @@ export class CsvParser {
             .map( ( line ) => CsvParser.#parseRow( { line } ) )
             .map( ( values ) => CsvParser.#rowToObject( { headers, values } ) )
         return { headers, rows, status: true, messages }
+    }
+
+
+    static #readLines( { filePath, filename, onRow, headerOnly } ) {
+        return new Promise( ( resolve, reject ) => {
+            const state = { headers: null, rowCount: 0, failed: false }
+            const input = createReadStream( filePath, { encoding: 'utf-8' } )
+            const lines = createInterface( { input, crlfDelay: Infinity } )
+            const fail = ( error ) => {
+                if( state.failed ) {
+                    return
+                }
+                state.failed = true
+                lines.close()
+                input.destroy()
+                reject( error )
+            }
+
+            lines.on( 'line', ( line ) => {
+                if( state.failed ) {
+                    return
+                }
+                if( state.headers === null ) {
+                    state.headers = CsvParser.#parseRow( { line: CsvParser.#stripBom( { text: line } ) } )
+                    if( headerOnly ) {
+                        lines.close()
+                        input.destroy()
+                    }
+                    return
+                }
+                if( headerOnly || line.length === 0 ) {
+                    return
+                }
+                try {
+                    const values = CsvParser.#parseRow( { line } )
+                    onRow( { row: CsvParser.#rowToObject( { headers: state.headers, values } ), rowIndex: state.rowCount } )
+                    state.rowCount += 1
+                } catch( error ) {
+                    fail( error )
+                }
+            } )
+            input.on( 'error', fail )
+            lines.on( 'close', () => {
+                if( state.failed ) {
+                    return
+                }
+                if( state.headers === null ) {
+                    resolve( { headers: [], rowCount: 0, status: false, messages: [ { code: 'GTFS-006', file: filename, message: 'File is empty' } ] } )
+                    return
+                }
+                resolve( { headers: state.headers, rowCount: state.rowCount, status: true, messages: [] } )
+            } )
+        } )
     }
 
 

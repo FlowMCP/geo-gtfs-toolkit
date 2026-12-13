@@ -140,3 +140,39 @@ describe( 'SqliteBuilder', () => {
         SqliteBuilder.close( { db: db2 } )
     } )
 } )
+
+
+describe( 'SqliteBuilder — identifiers from untrusted headers', () => {
+    test( 'a quote inside a column name stays inside the identifier', () => {
+        setupTmpDir()
+        const dbPath = join( tmpDir, 'quoted.db' )
+        const hostile = 'a" TEXT ); DROP TABLE "keep'
+        const { db } = SqliteBuilder.createDatabase( {
+            dbPath,
+            schema: { keep: [ { name: 'id', type: 'TEXT' } ], t: [ { name: hostile, type: 'TEXT' } ] }
+        } )
+        SqliteBuilder.insertRows( { db, tableName: 't', rows: [ { [ hostile ]: 'v' } ] } )
+        const tables = db.prepare( "SELECT name FROM sqlite_master WHERE type='table' ORDER BY name" ).all().map( ( t ) => t.name )
+        const row = db.prepare( 'SELECT * FROM t' ).get()
+        SqliteBuilder.close( { db } )
+
+        expect( tables ).toEqual( [ 'keep', 't' ] )
+        expect( row ).toEqual( { [ hostile ]: 'v' } )
+    } )
+
+
+    test( 'createIndex names the index after table and columns', () => {
+        setupTmpDir()
+        const dbPath = join( tmpDir, 'index.db' )
+        const { db } = SqliteBuilder.createDatabase( {
+            dbPath,
+            schema: { stop_times: [ { name: 'trip_id', type: 'TEXT' }, { name: 'stop_sequence', type: 'INTEGER' } ] }
+        } )
+        const { indexName } = SqliteBuilder.createIndex( { db, tableName: 'stop_times', columns: [ 'trip_id', 'stop_sequence' ] } )
+        const columns = db.prepare( `PRAGMA index_info( "${indexName}" )` ).all().map( ( c ) => c.name )
+        SqliteBuilder.close( { db } )
+
+        expect( indexName ).toBe( 'idx_stop_times_trip_id_stop_sequence' )
+        expect( columns ).toEqual( [ 'trip_id', 'stop_sequence' ] )
+    } )
+} )

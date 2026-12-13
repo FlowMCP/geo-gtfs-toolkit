@@ -1,5 +1,6 @@
 export class ScheduleCapabilityDetector {
-    static detect( { parsedFiles } ) {
+    // rowCounts (file -> number) is needed for streamed files, whose rows are not in memory.
+    static detect( { parsedFiles, rowCounts = null } ) {
         const names = new Set( parsedFiles.keys() )
         const has = ( file ) => names.has( file )
         const hasField = ( file, field ) => {
@@ -9,6 +10,9 @@ export class ScheduleCapabilityDetector {
         }
         const hasNonEmpty = ( file ) => {
             if( !names.has( file ) ) return false
+            if( rowCounts !== null ) {
+                return rowCounts[ file ] > 0
+            }
             const parsed = parsedFiles.get( file )
             return ( parsed.rows || [] ).length > 0
         }

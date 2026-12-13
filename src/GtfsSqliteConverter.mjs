@@ -2,9 +2,9 @@ import { ScheduleConverter } from './converters/schedule/ScheduleConverter.mjs'
 
 
 export class GtfsSqliteConverter {
-    static async start( { input, inputType = 'auto', force = false, dbPath, gtfsSpec = 'schedule', sourceUrl = null } ) {
+    static async start( { input, inputType = 'auto', force = false, dbPath, gtfsSpec = 'schedule', sourceUrl = null, streamAboveBytes = ScheduleConverter.STREAM_ABOVE_BYTES } ) {
         if( gtfsSpec === 'schedule' ) {
-            return await ScheduleConverter.run( { input, inputType, force, dbPath, sourceUrl } )
+            return await ScheduleConverter.run( { input, inputType, force, dbPath, sourceUrl, streamAboveBytes } )
         }
         return {
             status: false,

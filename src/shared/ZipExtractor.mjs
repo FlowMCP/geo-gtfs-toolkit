@@ -1,28 +1,35 @@
 import yauzl from 'yauzl'
+import { createWriteStream } from 'node:fs'
+import { join } from 'node:path'
+
+
+const SAFE_FILE_NAME = /^[A-Za-z0-9][A-Za-z0-9_.-]*$/
 
 
 export class ZipExtractor {
-    static extractZipToBuffer( { zipPath } ) {
+    // Entries larger than streamAboveBytes are written to largeFilesFolder instead of memory and
+    // returned in largeFiles (name -> path). Without largeFilesFolder every entry stays in memory.
+    static extractZipToBuffer( { zipPath, largeFilesFolder = null, streamAboveBytes = null } ) {
         return new Promise( ( resolve, reject ) => {
             yauzl.open( zipPath, { lazyEntries: true }, ( err, zipfile ) => {
                 if( err ) {
                     reject( err )
                     return
                 }
-                ZipExtractor.#readEntries( { zipfile, resolve, reject } )
+                ZipExtractor.#readEntries( { zipfile, resolve, reject, largeFilesFolder, streamAboveBytes } )
             } )
         } )
     }
 
 
-    static extractZipBufferToFiles( { buffer } ) {
+    static extractZipBufferToFiles( { buffer, largeFilesFolder = null, streamAboveBytes = null } ) {
         return new Promise( ( resolve, reject ) => {
             yauzl.fromBuffer( buffer, { lazyEntries: true }, ( err, zipfile ) => {
                 if( err ) {
                     reject( err )
                     return
                 }
-                ZipExtractor.#readEntries( { zipfile, resolve, reject } )
+                ZipExtractor.#readEntries( { zipfile, resolve, reject, largeFilesFolder, streamAboveBytes } )
             } )
         } )
     }
@@ -58,17 +65,37 @@ export class ZipExtractor {
     }
 
 
-    static #readEntries( { zipfile, resolve, reject } ) {
+    static #readEntries( { zipfile, resolve, reject, largeFilesFolder, streamAboveBytes } ) {
         const files = new Map()
+        const largeFiles = new Map()
         zipfile.readEntry()
         zipfile.on( 'entry', ( entry ) => {
             if( /\/$/.test( entry.fileName ) ) {
                 zipfile.readEntry()
                 return
             }
+            const toDisk = largeFilesFolder !== null && entry.uncompressedSize > streamAboveBytes
+            const entryName = entry.fileName.split( '/' ).pop()
+            if( toDisk && !SAFE_FILE_NAME.test( entryName ) ) {
+                zipfile.close()
+                reject( new Error( `Unsafe file name in archive: ${entryName}` ) )
+                return
+            }
             zipfile.openReadStream( entry, ( err, readStream ) => {
                 if( err ) {
                     reject( err )
+                    return
+                }
+                if( toDisk ) {
+                    const filePath = join( largeFilesFolder, entryName )
+                    const output = createWriteStream( filePath, { flags: 'wx' } )
+                    output.on( 'finish', () => {
+                        largeFiles.set( entryName, filePath )
+                        zipfile.readEntry()
+                    } )
+                    output.on( 'error', reject )
+                    readStream.on( 'error', reject )
+                    readStream.pipe( output )
                     return
                 }
                 const chunks = []
@@ -84,7 +111,7 @@ export class ZipExtractor {
             } )
         } )
         zipfile.on( 'end', () => {
-            resolve( { files } )
+            resolve( { files, largeFiles } )
         } )
         zipfile.on( 'error', reject )
     }

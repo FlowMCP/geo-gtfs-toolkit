@@ -70,3 +70,21 @@ describe( 'ScheduleSpecValidator', () => {
         expect( unknownErrors.length ).toBe( 0 )
     } )
 } )
+
+
+describe( 'spec reference — foreign-key targets', () => {
+    test( 'every foreign key lists its first target as foreignKey, plus the alternatives', () => {
+        const { files } = ScheduleSpecValidator.getSpec()
+        const fields = Object.values( files ).flatMap( ( fileSpec ) => fileSpec.fields.filter( ( field ) => field.foreignKey ) )
+
+        fields.forEach( ( field ) => {
+            expect( field.foreignKeyTargets[ 0 ] ).toEqual( field.foreignKey )
+        } )
+        expect( files[ 'trips.txt' ].fields.find( ( f ) => f.name === 'service_id' ).foreignKeyTargets ).toEqual( [
+            { file: 'calendar.txt', field: 'service_id' },
+            { file: 'calendar_dates.txt', field: 'service_id' }
+        ] )
+        expect( files[ 'calendar_dates.txt' ].fields.find( ( f ) => f.name === 'service_id' ).foreignKeyAllowsNewId ).toBe( true )
+        expect( files[ 'stop_times.txt' ].fields.find( ( f ) => f.name === 'stop_id' ).foreignKeyAllowsNewId ).toBe( false )
+    } )
+} )

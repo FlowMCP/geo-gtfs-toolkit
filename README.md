@@ -176,6 +176,8 @@ console.log( result.report.summary ) // { errorCount, warningCount, infoCount }
 - **5 input variants:** `zip` path, `buffer` (ZIP bytes), `folder` path, `targz` path, `auto`-detect
 - **Pre-validation:** required files, required fields, datatypes, foreign keys checked **before** the database is built
 - **Force mode:** convert anyway, skip error files, never seal
+- **National feeds:** files above `streamAboveBytes` (default 64 MiB) are read line by line from a temporary folder, so a `stop_times.txt` of several GB converts without holding it in memory
+- **Indexes and full-text search:** one index per primary key and foreign-key field of the GTFS reference, plus `stops_fts` over `stop_name`
 - **Quality seal `sqlite-gtfs`:** awarded only when validation produces zero errors and zero warnings (single-bit signal — present or `null`)
 - **Capability matrix:** 12 booleans describe what queries are usable against the resulting DB
 - **Default methods:** ready-made SQL templates with output schemas, filtered by capabilities
@@ -198,7 +200,7 @@ console.log( result.report.summary ) // { errorCount, warningCount, infoCount }
 
 ## Methods
 
-### `GtfsSqliteConverter.start( { input, inputType, force, dbPath, gtfsSpec, sourceUrl } )` → `Promise<{ status, dbPath, report, capabilities, seal, aborted }>`
+### `GtfsSqliteConverter.start( { input, inputType, force, dbPath, gtfsSpec, sourceUrl, streamAboveBytes } )` → `Promise<{ status, dbPath, report, capabilities, seal, aborted }>`
 
 Convert a GTFS Schedule feed to SQLite.
 
@@ -210,6 +212,7 @@ Convert a GTFS Schedule feed to SQLite.
 | `dbPath` | `string` (absolute or relative) | — | yes |
 | `gtfsSpec` | `'schedule'` | `'schedule'` | no |
 | `sourceUrl` | `string` \| `null` | `null` | no |
+| `streamAboveBytes` | non-negative integer | `67108864` (64 MiB) | no |
 
 Returns:
 
@@ -221,6 +224,10 @@ Returns:
 | `capabilities` | `Object<string, boolean>` | 12 booleans — see [Capability Matrix](#capability-matrix) |
 | `seal` | `'sqlite-gtfs'` \| `null` | Quality seal, `null` if any warning, error, or `force=true` was used |
 | `aborted` | `boolean` | `true` if errors were detected and `force=false` |
+
+Files larger than `streamAboveBytes` are written to a temporary folder (ZIP, tar.gz) or read in place (folder) and processed line by line: one pass checks foreign keys and counts rows, a second pass inserts in batches. Smaller files stay in memory. Both paths follow the same line and field rules and produce the same tables, report and metadata. The temporary folder is removed when the conversion ends.
+
+After the insert the converter creates one index per primary key and per foreign-key field of the GTFS reference that a table has (for example `idx_stop_times_trip_id_stop_sequence`, `idx_stop_times_stop_id`), and the full-text table `stops_fts` over `stops.stop_name`.
 
 ### `ScheduleMetadataSchema.parseMeta( { dbPath } )` → `metaObject`
 

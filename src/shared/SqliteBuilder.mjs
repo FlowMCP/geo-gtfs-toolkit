@@ -12,9 +12,9 @@ export class SqliteBuilder {
         db.pragma( 'synchronous = NORMAL' )
         Object.entries( schema ).forEach( ( [ tableName, columns ] ) => {
             const columnDefs = columns
-                .map( ( col ) => `"${col.name}" ${col.type}` )
+                .map( ( col ) => `${SqliteBuilder.#quote( { name: col.name } )} ${col.type}` )
                 .join( ', ' )
-            db.exec( `CREATE TABLE "${tableName}" ( ${columnDefs} )` )
+            db.exec( `CREATE TABLE ${SqliteBuilder.#quote( { name: tableName } )} ( ${columnDefs} )` )
         } )
         return { db }
     }
@@ -32,8 +32,8 @@ export class SqliteBuilder {
         }
         const columns = Object.keys( rows[ 0 ] )
         const placeholders = columns.map( () => '?' ).join( ', ' )
-        const columnList = columns.map( ( c ) => `"${c}"` ).join( ', ' )
-        const stmt = db.prepare( `INSERT INTO "${tableName}" ( ${columnList} ) VALUES ( ${placeholders} )` )
+        const columnList = columns.map( ( c ) => SqliteBuilder.#quote( { name: c } ) ).join( ', ' )
+        const stmt = db.prepare( `INSERT INTO ${SqliteBuilder.#quote( { name: tableName } )} ( ${columnList} ) VALUES ( ${placeholders} )` )
         const insertMany = db.transaction( ( items ) => {
             items.forEach( ( item ) => {
                 const values = columns.map( ( col ) => SqliteBuilder.#coerceValue( { value: item[ col ] } ) )
@@ -47,11 +47,18 @@ export class SqliteBuilder {
 
     static createFts5Index( { db, tableName, columns } ) {
         const ftsTable = `${tableName}_fts`
-        const columnList = columns.map( ( c ) => `"${c}"` ).join( ', ' )
-        db.exec( `CREATE VIRTUAL TABLE "${ftsTable}" USING fts5 ( ${columnList}, content="${tableName}" )` )
-        const selectCols = columns.map( ( c ) => `"${c}"` ).join( ', ' )
-        db.exec( `INSERT INTO "${ftsTable}" ( rowid, ${columnList} ) SELECT rowid, ${selectCols} FROM "${tableName}"` )
+        const columnList = columns.map( ( c ) => SqliteBuilder.#quote( { name: c } ) ).join( ', ' )
+        db.exec( `CREATE VIRTUAL TABLE ${SqliteBuilder.#quote( { name: ftsTable } )} USING fts5 ( ${columnList}, content=${SqliteBuilder.#quote( { name: tableName } )} )` )
+        db.exec( `INSERT INTO ${SqliteBuilder.#quote( { name: ftsTable } )} ( rowid, ${columnList} ) SELECT rowid, ${columnList} FROM ${SqliteBuilder.#quote( { name: tableName } )}` )
         return { ftsTable }
+    }
+
+
+    static createIndex( { db, tableName, columns } ) {
+        const indexName = `idx_${tableName}_${columns.join( '_' )}`
+        const columnList = columns.map( ( c ) => SqliteBuilder.#quote( { name: c } ) ).join( ', ' )
+        db.exec( `CREATE INDEX ${SqliteBuilder.#quote( { name: indexName } )} ON ${SqliteBuilder.#quote( { name: tableName } )} ( ${columnList} )` )
+        return { indexName }
     }
 
 
@@ -69,6 +76,21 @@ export class SqliteBuilder {
 
     static close( { db } ) {
         db.close()
+    }
+
+
+    // The build runs in WAL mode. A file left in WAL mode can be opened read-only only where its
+    // -shm file exists or can be created; DELETE mode leaves one self-contained file.
+    static closeForReading( { db } ) {
+        db.pragma( 'journal_mode = DELETE' )
+        db.close()
+    }
+
+
+    // Table and column names come from the feed's header lines, which are untrusted input.
+    // Doubling the quote character keeps every name inside its identifier.
+    static #quote( { name } ) {
+        return `"${String( name ).replace( /"/g, '""' )}"`
     }
 
 
