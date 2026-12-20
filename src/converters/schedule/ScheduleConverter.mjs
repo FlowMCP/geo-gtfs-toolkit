@@ -11,7 +11,7 @@ import { ScheduleCapabilityDetector } from './ScheduleCapabilityDetector.mjs'
 import { ScheduleMetadataSchema } from './ScheduleMetadataSchema.mjs'
 import specReference, { SPEC_URL, SPEC_REVISION } from './spec/spec-reference.mjs'
 import { tmpdir } from 'node:os'
-import { mkdtempSync, mkdirSync, rmSync } from 'node:fs'
+import { existsSync, mkdtempSync, mkdirSync, rmSync } from 'node:fs'
 import { join } from 'node:path'
 import { extract as tarExtract } from 'tar'
 
@@ -31,6 +31,12 @@ export class ScheduleConverter {
     static async run( { input, inputType = 'auto', force = false, dbPath, sourceUrl = null, streamAboveBytes = ScheduleConverter.STREAM_ABOVE_BYTES } ) {
         if( !Number.isInteger( streamAboveBytes ) || streamAboveBytes < 0 ) {
             throw new Error( `streamAboveBytes must be a non-negative integer, got: ${streamAboveBytes}` )
+        }
+        if( existsSync( dbPath ) ) {
+            throw new Error( `GTFS-301: database already exists and is kept: ${dbPath}. Build into a new file name or move the old database away first` )
+        }
+        if( existsSync( `${dbPath}.new` ) ) {
+            throw new Error( `GTFS-302: build file already exists, nothing was removed: ${dbPath}.new. Move it away (it may be left from an aborted build), then build again` )
         }
         const resolvedType = inputType === 'auto'
             ? InputDetector.detect( { input } ).inputType

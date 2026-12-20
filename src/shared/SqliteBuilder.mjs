@@ -1,11 +1,11 @@
 import Database from 'better-sqlite3'
-import { renameSync, existsSync, unlinkSync } from 'node:fs'
+import { existsSync, linkSync, unlinkSync } from 'node:fs'
 
 
 export class SqliteBuilder {
     static createDatabase( { dbPath, schema } ) {
         if( existsSync( dbPath ) ) {
-            unlinkSync( dbPath )
+            throw new Error( `GTFS-302: build file already exists, nothing was removed: ${dbPath}. Move it away (it may be left from an aborted build), then build again` )
         }
         const db = new Database( dbPath )
         db.pragma( 'journal_mode = WAL' )
@@ -21,7 +21,7 @@ export class SqliteBuilder {
 
 
     static openDatabase( { dbPath } ) {
-        const db = new Database( dbPath )
+        const db = new Database( dbPath, { readonly: true, fileMustExist: true } )
         return { db }
     }
 
@@ -67,9 +67,10 @@ export class SqliteBuilder {
             throw new Error( `Source DB does not exist: ${dbPathNew}` )
         }
         if( existsSync( dbPathFinal ) ) {
-            unlinkSync( dbPathFinal )
+            throw new Error( `GTFS-301: database already exists and is kept: ${dbPathFinal}. The new build stays at ${dbPathNew}; move the old database away, then place the new one` )
         }
-        renameSync( dbPathNew, dbPathFinal )
+        linkSync( dbPathNew, dbPathFinal )
+        unlinkSync( dbPathNew )
         return { dbPath: dbPathFinal }
     }
 

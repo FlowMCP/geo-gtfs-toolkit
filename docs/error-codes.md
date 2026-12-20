@@ -1,6 +1,6 @@
 # GTFS-NNN Error Codes
 
-Reference for all 21 codes emitted by `geo-gtfs-toolkit`. Codes are grouped by severity, signalled by the numeric range.
+Reference for the 21 validation codes and the 2 storage codes emitted by `geo-gtfs-toolkit`. Codes are grouped by severity, signalled by the numeric range.
 
 > Codes are calibrated against the [GTFS Schedule Reference](https://gtfs.org/documentation/schedule/reference/) (source-of-truth Markdown: [github.com/google/transit](https://github.com/google/transit/blob/master/gtfs/spec/en/reference.md)) — revision `2026-04-27`, downloaded on 2026-05-21.
 
@@ -45,6 +45,15 @@ Reference for all 21 codes emitted by `geo-gtfs-toolkit`. Codes are grouped by s
 | `GTFS-204` | `pathways.txt` | Pathways available | Indoor station navigation supported |
 | `GTFS-205` | `fare_leg_rules.txt` etc. | Fare V2 system detected | V2 fare model in use |
 | `GTFS-206` | `attributions.txt` | Attributions present | Feed declares licensing/attribution data |
+
+## Storage codes
+
+Thrown as an `Error` before anything is written; they are not part of the validation report.
+
+| Code | Thrown by | Meaning | Example |
+|------|-----------|---------|---------|
+| `GTFS-301` | `GtfsSqliteConverter.start`, `SqliteBuilder.atomicSwap` | The database at `dbPath` already exists and is kept; nothing is overwritten | Converting again into the same `dbPath` |
+| `GTFS-302` | `GtfsSqliteConverter.start`, `SqliteBuilder.createDatabase` | The build file `<dbPath>.new` already exists; nothing is removed | A build was aborted and left `<dbPath>.new` |
 
 ## Adding new codes
 

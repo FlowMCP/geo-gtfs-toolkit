@@ -1,6 +1,6 @@
 import { describe, test, expect, beforeAll, afterAll } from '@jest/globals'
 import { execFileSync } from 'node:child_process'
-import { existsSync, mkdtempSync, rmSync } from 'node:fs'
+import { constants, copyFileSync, existsSync, mkdtempSync, rmSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -17,6 +17,7 @@ const FIXTURE_DB = path.join( FIXTURE_DIR, 'synthetic-gtfs.db' )
 
 
 let tmpDir = null
+let workDb = null
 
 
 beforeAll( () => {
@@ -29,6 +30,8 @@ beforeAll( () => {
     }
 
     tmpDir = mkdtempSync( path.join( tmpdir(), 'fmcp-adapter-int-' ) )
+    workDb = path.join( tmpDir, 'synthetic-gtfs.db' )
+    copyFileSync( FIXTURE_DB, workDb, constants.COPYFILE_EXCL )
 } )
 
 
@@ -56,7 +59,7 @@ function createNoSealDb( { fileName } ) {
 
 describe( 'FlowMcpAdapter.verifySeal (integration — synthetic fixture)', () => {
     test( 'returns sealed=true with qualitySeal meta for sealed synthetic DB', () => {
-        const result = FlowMcpAdapter.verifySeal( { dbPath: FIXTURE_DB } )
+        const result = FlowMcpAdapter.verifySeal( { dbPath: workDb } )
 
         expect( result.sealed ).toBe( true )
         expect( result.meta ).not.toBeNull()
@@ -93,7 +96,7 @@ describe( 'FlowMcpAdapter.verifySeal (integration — synthetic fixture)', () =>
 
 describe( 'FlowMcpAdapter.getAvailableMethods (integration — synthetic fixture)', () => {
     test( 'returns the six methods enabled by synthetic capabilities', () => {
-        const { methods, capabilities } = FlowMcpAdapter.getAvailableMethods( { dbPath: FIXTURE_DB } )
+        const { methods, capabilities } = FlowMcpAdapter.getAvailableMethods( { dbPath: workDb } )
 
         const names = methods.map( ( m ) => m.name )
 
@@ -111,7 +114,7 @@ describe( 'FlowMcpAdapter.getAvailableMethods (integration — synthetic fixture
 
 
     test( 'capabilities map has 12 keys with 4 true and 8 false (synthetic fixture profile)', () => {
-        const { capabilities } = FlowMcpAdapter.getAvailableMethods( { dbPath: FIXTURE_DB } )
+        const { capabilities } = FlowMcpAdapter.getAvailableMethods( { dbPath: workDb } )
 
         const keys = Object.keys( capabilities )
         expect( keys.length ).toBe( 12 )
@@ -126,7 +129,7 @@ describe( 'FlowMcpAdapter.getAvailableMethods (integration — synthetic fixture
 
 
     test( 'does NOT include getFlexBookingRules (synthetic fixture has no flex data)', () => {
-        const { methods } = FlowMcpAdapter.getAvailableMethods( { dbPath: FIXTURE_DB } )
+        const { methods } = FlowMcpAdapter.getAvailableMethods( { dbPath: workDb } )
 
         const names = methods.map( ( m ) => m.name )
 
@@ -137,7 +140,7 @@ describe( 'FlowMcpAdapter.getAvailableMethods (integration — synthetic fixture
 
 describe( 'FlowMcpAdapter.buildToolDefinitions (integration — synthetic fixture)', () => {
     test( 'every tool name is prefixed with the given namespace', () => {
-        const { tools } = FlowMcpAdapter.buildToolDefinitions( { dbPath: FIXTURE_DB, namespace: 'test' } )
+        const { tools } = FlowMcpAdapter.buildToolDefinitions( { dbPath: workDb, namespace: 'test' } )
 
         expect( tools.length ).toBeGreaterThan( 0 )
 
@@ -149,15 +152,15 @@ describe( 'FlowMcpAdapter.buildToolDefinitions (integration — synthetic fixtur
 
 
     test( 'tools count matches getAvailableMethods count', () => {
-        const { methods } = FlowMcpAdapter.getAvailableMethods( { dbPath: FIXTURE_DB } )
-        const { tools } = FlowMcpAdapter.buildToolDefinitions( { dbPath: FIXTURE_DB, namespace: 'test' } )
+        const { methods } = FlowMcpAdapter.getAvailableMethods( { dbPath: workDb } )
+        const { tools } = FlowMcpAdapter.buildToolDefinitions( { dbPath: workDb, namespace: 'test' } )
 
         expect( tools.length ).toBe( methods.length )
     } )
 
 
     test( 'each tool exposes spec-v4 fields (name, description, inputSchema)', () => {
-        const { tools } = FlowMcpAdapter.buildToolDefinitions( { dbPath: FIXTURE_DB, namespace: 'test' } )
+        const { tools } = FlowMcpAdapter.buildToolDefinitions( { dbPath: workDb, namespace: 'test' } )
 
         tools
             .forEach( ( tool ) => {
@@ -172,7 +175,7 @@ describe( 'FlowMcpAdapter.buildToolDefinitions (integration — synthetic fixtur
 
 
     test( 'expected auto-tool names are present with namespace gtfsde', () => {
-        const { tools } = FlowMcpAdapter.buildToolDefinitions( { dbPath: FIXTURE_DB, namespace: 'gtfsde' } )
+        const { tools } = FlowMcpAdapter.buildToolDefinitions( { dbPath: workDb, namespace: 'gtfsde' } )
 
         const names = tools.map( ( t ) => t.name )
 

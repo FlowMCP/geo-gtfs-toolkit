@@ -1,6 +1,6 @@
 import { describe, test, expect, afterEach } from '@jest/globals'
 import { SqliteBuilder } from '../../src/shared/SqliteBuilder.mjs'
-import { existsSync, unlinkSync, mkdtempSync, rmSync } from 'node:fs'
+import { existsSync, unlinkSync, mkdtempSync, rmSync, readFileSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 
@@ -114,6 +114,39 @@ describe( 'SqliteBuilder', () => {
         expect( dbPath ).toBe( dbPathFinal )
         expect( existsSync( dbPathFinal ) ).toBe( true )
         expect( existsSync( dbPathNew ) ).toBe( false )
+    } )
+
+
+    test( 'atomicSwap keeps an existing database and leaves the new build in place (GTFS-301)', () => {
+        setupTmpDir()
+        const dbPathNew = join( tmpDir, 'kept.db.new' )
+        const dbPathFinal = join( tmpDir, 'kept.db' )
+        writeFileSync( dbPathFinal, 'existing database' )
+        const { db } = SqliteBuilder.createDatabase( {
+            dbPath: dbPathNew,
+            schema: { x: [ { name: 'id', type: 'TEXT' } ] }
+        } )
+        SqliteBuilder.close( { db } )
+        expect( () => SqliteBuilder.atomicSwap( { dbPathNew, dbPathFinal } ) ).toThrow( 'GTFS-301' )
+        expect( readFileSync( dbPathFinal, 'utf8' ) ).toBe( 'existing database' )
+        expect( existsSync( dbPathNew ) ).toBe( true )
+    } )
+
+
+    test( 'createDatabase never removes an existing file (GTFS-302)', () => {
+        setupTmpDir()
+        const dbPath = join( tmpDir, 'left.db.new' )
+        writeFileSync( dbPath, 'left from an aborted build' )
+        expect( () => SqliteBuilder.createDatabase( { dbPath, schema: { x: [ { name: 'id', type: 'TEXT' } ] } } ) ).toThrow( 'GTFS-302' )
+        expect( readFileSync( dbPath, 'utf8' ) ).toBe( 'left from an aborted build' )
+    } )
+
+
+    test( 'openDatabase never creates a missing database', () => {
+        setupTmpDir()
+        const dbPath = join( tmpDir, 'absent.db' )
+        expect( () => SqliteBuilder.openDatabase( { dbPath } ) ).toThrow()
+        expect( existsSync( dbPath ) ).toBe( false )
     } )
 
 

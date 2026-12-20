@@ -227,6 +227,8 @@ Returns:
 
 Files larger than `streamAboveBytes` are written to a temporary folder (ZIP, tar.gz) or read in place (folder) and processed line by line: one pass checks foreign keys and counts rows, a second pass inserts in batches. Smaller files stay in memory. Both paths follow the same line and field rules and produce the same tables, report and metadata. The temporary folder is removed when the conversion ends.
 
+The converter never removes or overwrites a file. It builds into `<dbPath>.new` and places it at `dbPath` only when that place is empty (hard link, then the build name is dropped). If `dbPath` already exists, it stops before reading the feed (`GTFS-301`); if `<dbPath>.new` exists, for example after an aborted build, it stops as well (`GTFS-302`). To refresh a database, build into a new file name or move the old database away first. `ScheduleMetadataSchema.parseMeta` and the adapter open a database read-only and never create a missing one.
+
 After the insert the converter creates one index per primary key and per foreign-key field of the GTFS reference that a table has (for example `idx_stop_times_trip_id_stop_sequence`, `idx_stop_times_stop_id`), and the full-text table `stops_fts` over `stops.stop_name`.
 
 ### `ScheduleMetadataSchema.parseMeta( { dbPath } )` → `metaObject`
@@ -402,7 +404,7 @@ The spec reference is versioned by date in the filename. A constant wrapper `spe
 
 ## Error Codes
 
-All 21 codes are documented in [`docs/error-codes.md`](docs/error-codes.md) with severity, default file context, meaning, and example.
+All 21 validation codes and the 2 storage codes are documented in [`docs/error-codes.md`](docs/error-codes.md) with severity, default file context, meaning, and example.
 
 ## Contributing
 
